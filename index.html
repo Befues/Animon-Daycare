@@ -58,6 +58,7 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 <h2>1. Add An Animon</h2>
 <div><label for="nm">Name</label><input id="nm" list="species" placeholder="e.g. Longnose" autocomplete="off"><datalist id="species"></datalist></div>
 <p class="muted" id="editNote" style="margin:6px 0 0"></p>
+<div id="numWrap" style="display:none;margin-top:8px;max-width:140px"><label for="numIn">No.</label><input id="numIn" type="number" min="1" step="1" inputmode="numeric"></div>
 <div style="margin-top:8px"><label for="stats">Stats (HP, ATK, DEF, Sp.ATK, Sp.DEF, SPD)</label><input id="stats" placeholder="e.g. 5/1/23/4/8/5 or 5 1 23 4 8 5" autocomplete="off" inputmode="text"></div>
 <div class="row"><button id="add">Add Animon</button><button id="compare" style="background:transparent;color:var(--accent);border:1px solid var(--accent)">Compare</button><button class="ghost" id="cancelEdit" style="display:none">Cancel</button><span class="muted">Six numbers, each 0 to 32. Separate them with spaces, slashes, commas or dashes. The number is assigned automatically.</span></div>
 <div class="err" id="err1"></div>
@@ -100,7 +101,7 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 <div style="max-width:320px"><label for="sel">Animon</label><select id="sel"></select></div>
 <div class="scroll" style="margin-top:10px"><table id="finder"></table></div>
 
-<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each slot (0 to 15: 0, 16 to 23: 3, 24 to 30: 7, 31: 18, or 14 when UpperSum is 160 or more, 32: about 22). Caps (the lowest match wins): two or more upper stats of exactly 30: 6%. UpperSum 171 to 172: 18%, 173: 9%, 174: 6%, 175: 5%, 176 to 178: 10%, 179 and up: 2%. The caps and the 32 value are estimates.</p>
+<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each slot (0 to 15: 0, 16 to 23: 3, 24 to 30: 7, 31: 18, or 14 when UpperSum is 160 or more, 32: about 22). Caps (the lowest match wins): two or more upper stats of exactly 30: 6%. UpperSum 171 to 172: 18%, 173: 9%, 174: 6%, 175: 5%, 176: 10%, 177: 4%, 178: 3%, 179 and up: 2%. The caps and the 32 value are estimates.</p>
 </div>
 </main>
 <script>
@@ -129,7 +130,9 @@ function pair(a,b){var up=0,cost=0,h=[];for(var i=0;i<6;i++){h.push(Math.max(a.s
   // Every matching cap applies, so the lowest one wins
   if(up>=179)p=Math.min(p,2);
   if(thirtiesCount>=2)p=Math.min(p,6);
-  if(up>=176&&thirtiesCount<2)p=Math.min(p,10);
+  if(up===178)p=Math.min(p,3);
+  if(up===177)p=Math.min(p,4);
+  if(up===176)p=Math.min(p,10);
   if(up===175)p=Math.min(p,5);
   if(up===174)p=Math.min(p,6);
   if(up===173)p=Math.min(p,9);
@@ -150,13 +153,22 @@ function parseStats(t){
 }
 var STAT_ERR='Please enter six whole numbers from 0 to 32, like 5/1/23/4/8/5 (HP, ATK, DEF, Sp.ATK, Sp.DEF, SPD).';
 function clearStats(){$('stats').value=''}
-function endEdit(){editId=null;$('nm').disabled=false;$('add').textContent='Add Animon';$('compare').style.display='';$('cancelEdit').style.display='none';$('editNote').textContent='';$('err1').textContent='';clearStats()}
+function endEdit(){editId=null;$('nm').disabled=false;$('add').textContent='Add Animon';$('compare').style.display='';$('cancelEdit').style.display='none';$('editNote').textContent='';$('numWrap').style.display='none';$('err1').textContent='';clearStats()}
 $('goal').value=st.mode;
 $('goal').onchange=function(){st.mode=this.value;save();render()};
 $('add').onclick=function(){
   var v=parseStats($('stats').value);
   if(!v){$('err1').textContent=STAT_ERR;return}
-  if(editId){var x=get(editId);if(x)x.s=v;endEdit();$('nm').value='';save();render();return}
+  if(editId){
+    var x=get(editId);
+    if(x){
+      var n=Number($('numIn').value);
+      if(!Number.isInteger(n)||n<1){$('err1').textContent='The number must be a whole number of 1 or more.';return}
+      var clash=st.r.find(function(o){return o!==x&&o.n===x.n&&o.num===n});
+      if(clash){$('err1').textContent=x.n+' '+n+' already exists. Pick a different number.';return}
+      x.s=v;x.num=n;sortR();
+    }
+    endEdit();$('nm').value='';save();render();return}
   var name=$('nm').value.trim();
   if(!name){$('err1').textContent='Please enter a name.';return}
   $('err1').textContent='';
@@ -195,7 +207,7 @@ document.addEventListener('change',function(e){
 document.addEventListener('click',function(e){
   var t=e.target;if(!t.dataset||!t.dataset.act)return;var a=t.dataset.act,i=+t.dataset.i;
   if(a==='rm'){var id=st.r[i].id;if(editId===id){endEdit();$('nm').value=''}st.r.splice(i,1);st.p.forEach(function(p){for(var k=0;k<2;k++)if(p[k]===id)p[k]=null});save();render()}
-  if(a==='edit'){var x=st.r[i];editId=x.id;$('nm').value=x.n;$('nm').disabled=true;$('stats').value=x.s.join('/');$('cmpOut').innerHTML='';$('compare').style.display='none';$('add').textContent='Save changes';$('cancelEdit').style.display='';$('editNote').textContent='Editing '+lab(x)+'. Change the stats and save.';$('err1').textContent='';$('addCard').scrollIntoView({behavior:'smooth'})}
+  if(a==='edit'){var x=st.r[i];editId=x.id;$('nm').value=x.n;$('nm').disabled=true;$('stats').value=x.s.join('/');$('numIn').value=x.num;$('numWrap').style.display='';$('cmpOut').innerHTML='';$('compare').style.display='none';$('add').textContent='Save changes';$('cancelEdit').style.display='';$('editNote').textContent='Editing '+lab(x)+'. Change the stats and save.';$('err1').textContent='';$('addCard').scrollIntoView({behavior:'smooth'})}
   if(a==='clearpen'){if(!isActive(i))return;st.p[i]=[null,null];save();render()}
   if(a==='apply'){var pen=+t.dataset.pen,slot=+t.dataset.slot,x2=+t.dataset.x;if(!isActive(pen))return;st.p.forEach(function(p){for(var k=0;k<2;k++)if(p[k]===x2)p[k]=null});st.p[pen][slot]=x2;save();render()}
 });
