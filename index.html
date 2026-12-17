@@ -101,7 +101,7 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 <div style="max-width:320px"><label for="sel">Animon</label><select id="sel"></select></div>
 <div class="scroll" style="margin-top:10px"><table id="finder"></table></div>
 
-<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each slot (0 to 15: 0, 16 to 23: 3, 24 to 30: 7, 31: 18, or 14 when UpperSum is 160 or more, 32: about 22). Caps (the lowest match wins): two or more upper stats of exactly 30: 6%. UpperSum 171 to 172: 18%, 173: 9%, 174: 6%, 175: 5%, 176: 10%, 177: 4%, 178: 3%, 179 and up: 2%. The caps and the 32 value are estimates.</p>
+<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each of the six slots, rounded and kept between 1% and 66%. Cost per stat: 0 to 15: 0, 16 to 23: 3, 24 to 29: 7, 30: 13, 31: 14.5, 32: about 20. The 32 value is an estimate.</p>
 </div>
 </main>
 <script>
@@ -123,22 +123,24 @@ function tot(x){return x.s.reduce(function(a,b){return a+b},0)}
 function hunter(x){return x.s.some(function(v){return v>=31})}
 function canon(n){var l=n.toLowerCase(),f=st.r.find(function(x){return x.n.toLowerCase()===l});return f?f.n:n}
 function valid(a){return a.length===6&&a.every(function(n){return Number.isInteger(n)&&n>=0&&n<=32})}
-function pair(a,b){var up=0,cost=0,h=[];for(var i=0;i<6;i++){h.push(Math.max(a.s[i],b.s[i]));up+=h[i]}
-  h.forEach(function(v){cost+=v>=32?22:v===31?(up>=160?14:18):v>=24?7:v>=16?3:0});
-  var thirtiesCount=h.filter(function(v){return v===30}).length;
-  var p=66-cost;
-  // Every matching cap applies, so the lowest one wins
-  if(up>=179)p=Math.min(p,2);
-  if(thirtiesCount>=2)p=Math.min(p,6);
-  if(up===178)p=Math.min(p,3);
-  if(up===177)p=Math.min(p,4);
-  if(up===176)p=Math.min(p,10);
-  if(up===175)p=Math.min(p,5);
-  if(up===174)p=Math.min(p,6);
-  if(up===173)p=Math.min(p,9);
-  if(up>=171&&up<=172)p=Math.min(p,18);
-  p=Math.round(p);
-  return{up:up,tot:tot(a)+tot(b),pct:Math.max(1,Math.min(66,p))}}
+function getStatCost(stat) {
+  if (stat <= 15) return 0;
+  if (stat <= 23) return 3;
+  if (stat <= 29) return 7;
+  if (stat === 30) return 13;
+  if (stat === 31) return 14.5;
+  return 20;
+}
+function calculateGreenEggPct(parentA, parentB) {
+  let totalCost = 0;
+  for (let i = 0; i < 6; i++) {
+    totalCost += getStatCost(Math.max(parentA[i], parentB[i]));
+  }
+  return Math.max(1, Math.min(66, Math.round(66 - totalCost)));
+}
+// pair() wraps the lookup so the rest of the app keeps working. "up" is shown for info only.
+function pair(a,b){var up=0;for(var i=0;i<6;i++)up+=Math.max(a.s[i],b.s[i]);
+  return{up:up,tot:tot(a)+tot(b),pct:calculateGreenEggPct(a.s,b.s)}}
 function sc(a,b){var p=pair(a,b);return st.mode==='pct'?p.pct:st.mode==='sss'?((hunter(a)||hunter(b)?1000:0)+p.tot):p.tot}
 function nPens(){return st.robux?5:3}
 function isActive(i){return i<nPens()}
