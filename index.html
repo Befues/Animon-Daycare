@@ -15,8 +15,24 @@ h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.1rem;margin:0 0 10px}h3{font-s
 .sub{color:var(--muted);margin:0 0 18px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px}
-.pens{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
-.pen{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.pens{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.pen{flex:0 1 calc((100% - 24px)/3);min-width:230px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.pen.locked{border-style:dashed;background:repeating-linear-gradient(135deg,var(--bg),var(--bg) 10px,#182018 10px,#182018 20px);opacity:.65}
+.lockbox{margin-top:10px;padding:22px 8px;text-align:center;border:1px dashed var(--line);border-radius:8px;color:var(--muted)}
+.lockbox .ic{font-size:1.8rem;display:block;line-height:1.2}
+.pensHead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pensHead h2{margin:0}
+.toggle{display:inline-flex;align-items:center;gap:10px;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:99px;padding:5px 12px 5px 6px;font-weight:500}
+.toggle .track{width:38px;height:22px;border-radius:99px;background:var(--line);position:relative;transition:background .15s}
+.toggle .knob{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--muted);transition:left .15s,background .15s}
+.toggle[aria-checked="true"] .track{background:var(--btn)}
+.toggle[aria-checked="true"] .knob{left:19px;background:var(--btntext)}
+.badge{display:inline-block;border-radius:8px;padding:3px 12px;font-weight:800;letter-spacing:.04em;font-size:.95rem}
+.badge.keep{background:#2f5a24;color:#d9f5c2}
+.badge.rel{background:#5c2623;color:#ffc9c2}
+.badge.na{background:#3a3f38;color:#cfd6c8}
+.result{margin-top:10px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.result.keep{border-color:#4f8f3d}.result.rel{border-color:#a2423b}
 label{font-size:.8rem;color:var(--muted);display:block;margin-bottom:2px}
 input,textarea,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
 textarea{min-height:90px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem}
@@ -42,9 +58,10 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 <h2>1. Add An Animon</h2>
 <div><label for="nm">Name</label><input id="nm" list="species" placeholder="e.g. Longnose" autocomplete="off"><datalist id="species"></datalist></div>
 <p class="muted" id="editNote" style="margin:6px 0 0"></p>
-<div class="grid" id="statInputs" style="margin-top:8px"></div>
-<div class="row"><button id="add">Add Animon</button><button class="ghost" id="cancelEdit" style="display:none">Cancel</button><span class="muted">Each stat is 0 to 32. The number is assigned automatically.</span></div>
+<div style="margin-top:8px"><label for="stats">Stats (HP, ATK, DEF, Sp.ATK, Sp.DEF, SPD)</label><input id="stats" placeholder="e.g. 5/1/23/4/8/5 or 5 1 23 4 8 5" autocomplete="off" inputmode="text"></div>
+<div class="row"><button id="add">Add Animon</button><button id="compare" style="background:transparent;color:var(--accent);border:1px solid var(--accent)">Compare</button><button class="ghost" id="cancelEdit" style="display:none">Cancel</button><span class="muted">Six numbers, each 0 to 32. Separate them with spaces, slashes, commas or dashes. The number is assigned automatically.</span></div>
 <div class="err" id="err1"></div>
+<div id="cmpOut"></div>
 <details style="margin-top:14px"><summary class="muted" style="cursor:pointer">Add many at once (paste a list)</summary>
 <p class="muted">One per line: the name, then six numbers (HP, ATK, DEF, Sp.ATK, Sp.DEF, SPD). Numbers are assigned automatically.</p>
 <textarea id="bulk" placeholder="Longnose: 2 20 11 31 27 3&#10;Longnose: 17 14 5 11 4 13"></textarea>
@@ -59,7 +76,8 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 </div>
 
 <div class="card">
-<h2>3. Your Pens</h2>
+<div class="pensHead"><h2>3. Your Pens</h2>
+<button class="toggle" id="robux" role="switch" aria-checked="false" type="button"><span class="track"><span class="knob"></span></span><span>Robux Pens <span class="muted" id="robuxNote"></span></span></button></div>
 <div class="pens" id="pens"></div>
 </div>
 
@@ -87,7 +105,7 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 </main>
 <script>
 var S=['HP','ATK','DEF','Sp.ATK','Sp.DEF','SPD'],K='animon-planner-v2';
-var st={r:[],p:[],nid:1,mode:'prog',sel:null},prevPens=null,autoRan=false,editId=null;
+var st={r:[],p:[],nid:1,mode:'prog',sel:null,robux:false},prevPens=null,autoRan=false,editId=null;
 try{var raw=localStorage.getItem(K);if(raw){var d=JSON.parse(raw);if(d&&d.r)st=Object.assign(st,d)}else{var o=JSON.parse(localStorage.getItem('animon-roster-v1')||'null');if(o&&o.length){o.forEach(function(x){st.r.push({id:st.nid++,n:x.n,s:x.s})})}}}catch(e){}
 function $(i){return document.getElementById(i)}
 function save(){try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}}
@@ -119,23 +137,32 @@ function pair(a,b){var up=0,cost=0,h=[];for(var i=0;i<6;i++){h.push(Math.max(a.s
   p=Math.round(p);
   return{up:up,tot:tot(a)+tot(b),pct:Math.max(1,Math.min(66,p))}}
 function sc(a,b){var p=pair(a,b);return st.mode==='pct'?p.pct:st.mode==='sss'?((hunter(a)||hunter(b)?1000:0)+p.tot):p.tot}
-function used(){var u={};st.p.forEach(function(p,i){p.forEach(function(id){if(id)u[id]=i})});return u}
+function nPens(){return st.robux?5:3}
+function isActive(i){return i<nPens()}
+function used(){var u={};st.p.forEach(function(p,i){if(!isActive(i))return;p.forEach(function(id){if(id)u[id]=i})});return u}
 var DESC={prog:'Sorts your Animon of each name by total stats and pairs #1 + #2, #3 + #4 and so on. Best for endgame grinding.',sss:'Puts any Animon with a 31 or 32 stat first and pairs it with your highest-total partner. Best for pushing 31 to 32.',pct:'Picks the pairs with the highest Green Egg %, which means the lowest grade costs on the higher stats. Best for early to mid game.'};
-S.forEach(function(s,i){var d=document.createElement('div');d.innerHTML='<label>'+s+'</label><input type="number" min="0" max="32" id="s'+i+'" inputmode="numeric">';$('statInputs').appendChild(d)});
-function clearStats(){S.forEach(function(_,i){$('s'+i).value=''})}
-function endEdit(){editId=null;$('nm').disabled=false;$('add').textContent='Add Animon';$('cancelEdit').style.display='none';$('editNote').textContent='';$('err1').textContent='';clearStats()}
+// One text box for all six stats. Spaces, slashes, commas, pipes and dashes all count as separators.
+function parseStats(t){
+  var parts=t.trim().split(/[\s/,|-]+/).filter(function(x){return x!==''});
+  if(parts.length!==6||!parts.every(function(x){return /^\d+$/.test(x)}))return null;
+  var nums=parts.map(Number);
+  return valid(nums)?nums:null;
+}
+var STAT_ERR='Please enter six whole numbers from 0 to 32, like 5/1/23/4/8/5 (HP, ATK, DEF, Sp.ATK, Sp.DEF, SPD).';
+function clearStats(){$('stats').value=''}
+function endEdit(){editId=null;$('nm').disabled=false;$('add').textContent='Add Animon';$('compare').style.display='';$('cancelEdit').style.display='none';$('editNote').textContent='';$('err1').textContent='';clearStats()}
 $('goal').value=st.mode;
 $('goal').onchange=function(){st.mode=this.value;save();render()};
 $('add').onclick=function(){
-  var v=S.map(function(_,i){return parseInt($('s'+i).value,10)});
-  if(!valid(v)){$('err1').textContent='Please fill all six stats with whole numbers from 0 to 32.';return}
+  var v=parseStats($('stats').value);
+  if(!v){$('err1').textContent=STAT_ERR;return}
   if(editId){var x=get(editId);if(x)x.s=v;endEdit();$('nm').value='';save();render();return}
   var name=$('nm').value.trim();
   if(!name){$('err1').textContent='Please enter a name.';return}
   $('err1').textContent='';
   name=canon(name);
   st.r.push({id:st.nid++,n:name,num:nextNum(name),s:v});
-  sortR();save();render();clearStats();$('s0').focus();
+  $('cmpOut').innerHTML='';sortR();save();render();clearStats();$('stats').focus();
 };
 $('cancelEdit').onclick=function(){endEdit();$('nm').value=''};
 $('addBulk').onclick=function(){
@@ -168,9 +195,9 @@ document.addEventListener('change',function(e){
 document.addEventListener('click',function(e){
   var t=e.target;if(!t.dataset||!t.dataset.act)return;var a=t.dataset.act,i=+t.dataset.i;
   if(a==='rm'){var id=st.r[i].id;if(editId===id){endEdit();$('nm').value=''}st.r.splice(i,1);st.p.forEach(function(p){for(var k=0;k<2;k++)if(p[k]===id)p[k]=null});save();render()}
-  if(a==='edit'){var x=st.r[i];editId=x.id;$('nm').value=x.n;$('nm').disabled=true;x.s.forEach(function(v,k){$('s'+k).value=v});$('add').textContent='Save changes';$('cancelEdit').style.display='';$('editNote').textContent='Editing '+lab(x)+'. Change the stats and save.';$('err1').textContent='';$('addCard').scrollIntoView({behavior:'smooth'})}
-  if(a==='clearpen'){st.p[i]=[null,null];save();render()}
-  if(a==='apply'){var pen=+t.dataset.pen,slot=+t.dataset.slot,x2=+t.dataset.x;st.p.forEach(function(p){for(var k=0;k<2;k++)if(p[k]===x2)p[k]=null});st.p[pen][slot]=x2;save();render()}
+  if(a==='edit'){var x=st.r[i];editId=x.id;$('nm').value=x.n;$('nm').disabled=true;$('stats').value=x.s.join('/');$('cmpOut').innerHTML='';$('compare').style.display='none';$('add').textContent='Save changes';$('cancelEdit').style.display='';$('editNote').textContent='Editing '+lab(x)+'. Change the stats and save.';$('err1').textContent='';$('addCard').scrollIntoView({behavior:'smooth'})}
+  if(a==='clearpen'){if(!isActive(i))return;st.p[i]=[null,null];save();render()}
+  if(a==='apply'){var pen=+t.dataset.pen,slot=+t.dataset.slot,x2=+t.dataset.x;if(!isActive(pen))return;st.p.forEach(function(p){for(var k=0;k<2;k++)if(p[k]===x2)p[k]=null});st.p[pen][slot]=x2;save();render()}
 });
 function byTotal(l){return l.slice().sort(function(a,b){return tot(b)-tot(a)})}
 function bestSet(list,k){
@@ -216,8 +243,8 @@ function pairsFor(list,k){
 }
 function autoPair(){
   if(st.r.length<2){$('autoMsg').textContent='Add at least two Animon of the same name first.';return}
-  var before=JSON.stringify(st.p),groups={},empties=[],newP=st.p.map(function(){return[null,null]}),usedIds={},notes=[];
-  st.p.forEach(function(p,i){var x=get(p[0])||get(p[1]);if(x){(groups[x.n]=groups[x.n]||[]).push(i)}else empties.push(i)});
+  var before=JSON.stringify(st.p),groups={},empties=[],newP=st.p.map(function(p,i){return isActive(i)?[null,null]:p.slice()}),usedIds={},notes=[];
+  st.p.forEach(function(p,i){if(!isActive(i))return;var x=get(p[0])||get(p[1]);if(x){(groups[x.n]=groups[x.n]||[]).push(i)}else empties.push(i)});
   Object.keys(groups).forEach(function(sp){
     var pens=groups[sp],prs=pairsFor(st.r.filter(function(x){return x.n===sp}),pens.length);
     prs.forEach(function(pr,j){newP[pens[j]]=[pr[0].id,pr[1].id];usedIds[pr[0].id]=usedIds[pr[1].id]=1});
@@ -244,7 +271,10 @@ function render(){
   $('species').innerHTML=Object.keys(sp).map(function(n){return'<option value="'+esc(n)+'"></option>'}).join('');
   $('roster').innerHTML='<tr><th>Name</th><th>No.</th>'+S.map(function(s){return'<th>'+s+'</th>'}).join('')+'<th>Total</th><th>Pen</th><th></th></tr>'+
     st.r.map(function(x,i){return'<tr><td>'+esc(x.n)+'</td><td>'+x.num+'</td>'+x.s.map(function(n){return'<td>'+n+'</td>'}).join('')+'<td>'+tot(x)+'</td><td>'+(u[x.id]!==undefined?'<span class="pill">Pen '+(u[x.id]+1)+'</span>':'')+'</td><td><button class="ghost" data-act="edit" data-i="'+i+'">Edit</button> <button class="ghost" data-act="rm" data-i="'+i+'">Remove</button></td></tr>'}).join('');
+  $('robux').setAttribute('aria-checked',st.robux?'true':'false');
+  $('robuxNote').textContent=st.robux?'(5 pens)':'(3 pens)';
   $('pens').innerHTML=st.p.map(function(p,pi){
+    if(!isActive(pi))return'<div class="pen locked"><div><span><b>Pen '+(pi+1)+'</b> <span class="muted">Robux</span></span></div><div class="lockbox"><span class="ic">\uD83D\uDD12</span>Locked<br><span class="muted">Turn on Robux Pens to use this pen.</span></div></div>';
     var sel=[0,1].map(function(s){
       var other=get(p[1-s]);
       return'<div style="margin-top:6px"><label>Parent '+(s?'B':'A')+'</label><select data-pen="'+pi+'" data-slot="'+s+'"><option value="">— empty —</option>'+
@@ -258,13 +288,14 @@ function render(){
   renderSummary();renderFinder();
 }
 function renderSummary(){
-  var rows=[];st.p.forEach(function(p,i){var a=get(p[0]),b=get(p[1]);if(a&&b){var q=pair(a,b);rows.push('<tr><td>'+(i+1)+'</td><td>'+esc(lab(a))+' + '+esc(lab(b))+'</td><td class="pct">~'+q.pct+'%</td><td>'+q.tot+'</td></tr>')}});
+  var rows=[];st.p.forEach(function(p,i){if(!isActive(i))return;var a=get(p[0]),b=get(p[1]);if(a&&b){var q=pair(a,b);rows.push('<tr><td>'+(i+1)+'</td><td>'+esc(lab(a))+' + '+esc(lab(b))+'</td><td class="pct">~'+q.pct+'%</td><td>'+q.tot+'</td></tr>')}});
   $('summary').innerHTML=(autoRan&&rows.length)?'<tr><th>Pen</th><th>Pair</th><th>Green Egg %</th><th>Combined total</th></tr>'+rows.join(''):'';
 }
 function renderFinder(){
   var x=get(st.sel),rows=[];
   if(!x){$('finder').innerHTML='<tr><td class="muted">Add an Animon to use this.</td></tr>';return}
   st.p.forEach(function(p,pi){
+    if(!isActive(pi))return;
     if(p[0]===x.id||p[1]===x.id)return;
     for(var s=0;s<2;s++){
       var other=get(p[1-s]);if(!other||other.n!==x.n)continue;
@@ -280,6 +311,54 @@ function renderFinder(){
     return'<tr><td>'+(i===0&&r.gain>0?'<span class="pill">Best</span>':'')+'</td><td>'+(r.pi+1)+'</td><td>'+(r.cur?esc(lab(r.cur)):'(empty)')+'</td><td>'+esc(r.other.n+' '+r.other.num)+'</td><td class="pct">~'+r.np.pct+'%</td><td>'+r.np.tot+'</td><td>'+(ch===null?'new':(ch>0?'+':'')+ch+(pm?'%':' total'))+'</td><td><button class="ghost" data-act="apply" data-pen="'+r.pi+'" data-slot="'+r.s+'" data-x="'+x.id+'">Apply</button></td></tr>'}).join('')+
     (mv!==undefined?'<tr><td colspan="8" class="muted">This Animon is already in Pen '+(mv+1)+', so applying moves it and leaves that slot empty.</td></tr>':'');
 }
+// Robux Pens switch. Pens 4 and 5 keep their contents while locked, but any Animon
+// that was used in an active pen in the meantime is dropped from them on re-enable.
+$('robux').onclick=function(){
+  st.robux=!st.robux;
+  if(st.robux){var u=used();st.p.forEach(function(p,i){if(i<3)return;for(var k=0;k<2;k++)if(p[k]&&u[p[k]]!==undefined&&u[p[k]]!==i)p[k]=null})}
+  prevPens=null;save();render();
+};
+
+// ---------- Compare ----------
+// Looks at every Animon of the same species that sits in an UNLOCKED pen.
+function compareHatch(){
+  var out=$('cmpOut'),name=$('nm').value.trim(),h=parseStats($('stats').value);
+  if(!name){$('err1').textContent='Please enter a name.';out.innerHTML='';return}
+  if(!h){$('err1').textContent=STAT_ERR;out.innerHTML='';return}
+  $('err1').textContent='';
+  name=canon(name);
+  var u=used(),A=st.r.filter(function(x){return x.n.toLowerCase()===name.toLowerCase()&&u[x.id]!==undefined}),T=tot({s:h});
+  var show=function(cls,label,head,why){out.innerHTML='<div class="result '+cls+'"><span class="badge '+cls+'">'+label+'</span> <b>'+esc(head)+'</b><div class="muted" style="margin-top:6px">'+why+'</div><div class="muted" style="margin-top:4px">New hatch: '+esc(name)+' '+h.join('/')+' (total '+T+')</div></div>'};
+  if(!A.length){show('na','NO DATA','Nothing to compare against','You have no '+esc(name)+' in your unlocked pens yet. Put some in pens first, then compare again.');return}
+  var peakName=function(v){return v>=32?'32 (SSS)':'31 (S)'};
+
+  // Condition 1: a new 31/32 value in a stat slot that no active parent has reached yet
+  var fresh=[];
+  h.forEach(function(v,i){if(v>=31&&!A.some(function(a){return a.s[i]>=v}))fresh.push(S[i]+' '+peakName(v))});
+  if(fresh.length){show('keep','KEEP','New S/SSS Peak Unlocked!','Adds '+fresh.join(', ')+', which none of your '+A.length+' active '+esc(name)+' have reached yet.');return}
+
+  // Condition 2: same 31/32 stat as a current specialist, with a higher total
+  var up=null;
+  h.forEach(function(v,i){if(v<31)return;A.forEach(function(a){if(a.s[i]===v&&T>tot(a)&&(!up||tot(a)<tot(up.a)))up={a:a,i:i,v:v}})});
+  if(up){show('keep','KEEP','Better Floor for Existing '+(up.v>=32?'32 SSS':'31 S')+' Specialist!','Matches the '+S[up.i]+' '+up.v+' of '+esc(lab(up.a))+' but has a higher total ('+T+' vs '+tot(up.a)+').');return}
+
+  // Condition 3: beats the weakest parent that is not holding the only 31/32 in a stat
+  var free=A.filter(function(c){return !c.s.some(function(v,i){return v>=31&&!A.some(function(o){return o!==c&&o.s[i]>=v})})});
+  free.sort(function(a,b){return tot(a)-tot(b)});
+  var weak=free[0];
+  if(weak&&T>tot(weak)){show('keep','KEEP','Lifts Pen Floor / Pair Average!','Total '+T+' beats your weakest replaceable '+esc(name)+' ('+esc(lab(weak))+', total '+tot(weak)+') without losing a unique 31/32.');return}
+
+  // Otherwise: release
+  var mx=Math.max.apply(null,h),why='Not worth keeping: ';
+  why+=mx>=31?'its '+S[h.indexOf(mx)]+' '+mx+' is already covered by your pens':'caps at '+mx;
+  why+=weak?', adds no new S/SSS peaks, and sits at or below your lowest non-specialist parent ('+tot(weak)+').':', adds no new S/SSS peaks, and every parent you have is protecting a unique 31/32.';
+  show('rel','RELEASE','Not Worth Keeping',why);
+}
+$('compare').onclick=compareHatch;
+$('stats').addEventListener('input',function(){$('cmpOut').innerHTML=''});
+$('nm').addEventListener('input',function(){$('cmpOut').innerHTML=''});
+$('stats').addEventListener('keydown',function(e){if(e.key==='Enter')$('add').click()});
+
 render();
 </script>
 </body>
