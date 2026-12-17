@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Animon Daycare Planner</title>
+<meta name="claude:search" content="A daycare breeding planner for Animon. Add creatures by name with six stats, keep a roster, fill five pens with same-species parents, and auto-pair them by max progress, S/SSS hunting or highest Green Egg chance. Similar to a Pokémon breeding planner.">
+<style>
+:root{--bg:#141a14;--card:#1c251c;--text:#e9eee1;--muted:#a3b09a;--line:#334033;--accent:#a9c77d;--accent2:#2a3822;--btn:#8fae66;--btntext:#16200f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.1rem;margin:0 0 10px}h3{font-size:1rem;margin:18px 0 6px}
+.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px}
+.pens{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.pen{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+label{font-size:.8rem;color:var(--muted);display:block;margin-bottom:2px}
+input,textarea,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
+textarea{min-height:90px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem}
+button{background:var(--btn);color:var(--btntext);border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500;padding:4px 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:.8rem}
+.pct{font-weight:700;color:var(--accent)}
+.pill{display:inline-block;background:var(--accent2);color:var(--accent);border-radius:99px;padding:1px 9px;font-size:.8rem}
+.muted{color:var(--muted);font-size:.85rem}.err{color:#e59a7f;font-size:.85rem;margin-top:6px}
+.big{font-size:1.3rem;font-weight:700;color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>Animon Daycare Planner</h1>
+<p class="sub">Add your Animon, fill your pens, and let auto pairing do the rest. Only the same Animon name can be paired.</p>
+
+<div class="card" id="addCard">
+<h2>1. Add An Animon</h2>
+<div><label for="nm">Name</label><input id="nm" list="species" placeholder="e.g. Longnose" autocomplete="off"><datalist id="species"></datalist></div>
+<p class="muted" id="editNote" style="margin:6px 0 0"></p>
+<div class="grid" id="statInputs" style="margin-top:8px"></div>
+<div class="row"><button id="add">Add Animon</button><button class="ghost" id="cancelEdit" style="display:none">Cancel</button><span class="muted">Each stat is 0 to 32. The number is assigned automatically.</span></div>
+<div class="err" id="err1"></div>
+<details style="margin-top:14px"><summary class="muted" style="cursor:pointer">Add many at once (paste a list)</summary>
+<p class="muted">One per line: the name, then six numbers (HP, ATK, DEF, Sp.ATK, Sp.DEF, SPD). Numbers are assigned automatically.</p>
+<textarea id="bulk" placeholder="Longnose: 2 20 11 31 27 3&#10;Longnose: 17 14 5 11 4 13"></textarea>
+<div class="row"><button id="addBulk">Add pasted list</button></div>
+<div class="err" id="err2"></div></details>
+</div>
+
+<div class="card">
+<h2>2. Your Roster <span class="muted" id="count"></span></h2>
+<div class="scroll"><table id="roster"></table></div>
+<div class="row"><button class="ghost" id="clear">Clear all</button></div>
+</div>
+
+<div class="card">
+<h2>3. Your Pens</h2>
+<div class="pens" id="pens"></div>
+</div>
+
+<div class="card">
+<h2>4. Auto Pairing</h2>
+<div style="max-width:340px"><label for="goal">Mode</label>
+<select id="goal">
+<option value="prog">Max Progress (Highest Avg)</option>
+<option value="sss">S / SSS Specialist Hunt</option>
+<option value="pct">Highest Green Egg %</option>
+</select></div>
+<p class="muted" id="goalDesc"></p>
+<div class="row"><button id="runAuto">Auto-Pair</button><button class="ghost" id="undo" style="display:none">Undo</button></div>
+<p class="muted" id="autoMsg"></p>
+<div class="scroll"><table id="summary"></table></div>
+<p class="muted">Auto-Pair reads the Animon name in each pen and optimizes that name across those pens using your whole roster. Pens with no Animon are filled with the highest-total pair left over.</p>
+
+<h3>Find what to replace</h3>
+<p class="muted" style="margin-top:0">Pick an Animon and see which parent it should replace in your pens (same name only), ranked by the mode above.</p>
+<div style="max-width:320px"><label for="sel">Animon</label><select id="sel"></select></div>
+<div class="scroll" style="margin-top:10px"><table id="finder"></table></div>
+
+<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each slot (0 to 15: 0, 16 to 23: 3, 24 to 30: 7, 31: 18, or 14 when UpperSum is 160 or more, 32: about 22). Caps (the lowest match wins): two or more upper stats of exactly 30: 6%. UpperSum 171 to 172: 18%, 173: 9%, 174: 6%, 175: 5%, 176 to 178: 10%, 179 and up: 2%. The caps and the 32 value are estimates.</p>
+</div>
+</main>
+<script>
+var S=['HP','ATK','DEF','Sp.ATK','Sp.DEF','SPD'],K='animon-planner-v2';
+var st={r:[],p:[],nid:1,mode:'prog',sel:null},prevPens=null,autoRan=false,editId=null;
+try{var raw=localStorage.getItem(K);if(raw){var d=JSON.parse(raw);if(d&&d.r)st=Object.assign(st,d)}else{var o=JSON.parse(localStorage.getItem('animon-roster-v1')||'null');if(o&&o.length){o.forEach(function(x){st.r.push({id:st.nid++,n:x.n,s:x.s})})}}}catch(e){}
+function $(i){return document.getElementById(i)}
+function save(){try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}}
+function nextNum(n){var u={};st.r.forEach(function(x){if(x.n===n)u[x.num]=1});var k=1;while(u[k])k++;return k}
+st.r.forEach(function(x){if(x.num===undefined){var m=String(x.n).match(/^(.*?)\s*(\d+)$/);if(m&&m[1]){x.n=m[1];x.num=+m[2]}else{x.num=nextNum(x.n)}}});
+while(st.p.length<5)st.p.push([null,null]);st.p=st.p.slice(0,5);
+if(['prog','sss','pct'].indexOf(st.mode)<0)st.mode='prog';
+function sortR(){st.r.sort(function(a,b){var x=a.n.toLowerCase(),y=b.n.toLowerCase();return x<y?-1:x>y?1:a.num-b.num})}
+sortR();
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function get(id){return st.r.find(function(x){return x.id===id})}
+function lab(x){return x.n+' '+x.num}
+function tot(x){return x.s.reduce(function(a,b){return a+b},0)}
+function hunter(x){return x.s.some(function(v){return v>=31})}
+function canon(n){var l=n.toLowerCase(),f=st.r.find(function(x){return x.n.toLowerCase()===l});return f?f.n:n}
+function valid(a){return a.length===6&&a.every(function(n){return Number.isInteger(n)&&n>=0&&n<=32})}
+function pair(a,b){var up=0,cost=0,h=[];for(var i=0;i<6;i++){h.push(Math.max(a.s[i],b.s[i]));up+=h[i]}
+  h.forEach(function(v){cost+=v>=32?22:v===31?(up>=160?14:18):v>=24?7:v>=16?3:0});
+  var thirtiesCount=h.filter(function(v){return v===30}).length;
+  var p=66-cost;
+  // Every matching cap applies, so the lowest one wins
+  if(up>=179)p=Math.min(p,2);
+  if(thirtiesCount>=2)p=Math.min(p,6);
+  if(up>=176&&thirtiesCount<2)p=Math.min(p,10);
+  if(up===175)p=Math.min(p,5);
+  if(up===174)p=Math.min(p,6);
+  if(up===173)p=Math.min(p,9);
+  if(up>=171&&up<=172)p=Math.min(p,18);
+  p=Math.round(p);
+  return{up:up,tot:tot(a)+tot(b),pct:Math.max(1,Math.min(66,p))}}
+function sc(a,b){var p=pair(a,b);return st.mode==='pct'?p.pct:st.mode==='sss'?((hunter(a)||hunter(b)?1000:0)+p.tot):p.tot}
+function used(){var u={};st.p.forEach(function(p,i){p.forEach(function(id){if(id)u[id]=i})});return u}
+var DESC={prog:'Sorts your Animon of each name by total stats and pairs #1 + #2, #3 + #4 and so on. Best for endgame grinding.',sss:'Puts any Animon with a 31 or 32 stat first and pairs it with your highest-total partner. Best for pushing 31 to 32.',pct:'Picks the pairs with the highest Green Egg %, which means the lowest grade costs on the higher stats. Best for early to mid game.'};
+S.forEach(function(s,i){var d=document.createElement('div');d.innerHTML='<label>'+s+'</label><input type="number" min="0" max="32" id="s'+i+'" inputmode="numeric">';$('statInputs').appendChild(d)});
+function clearStats(){S.forEach(function(_,i){$('s'+i).value=''})}
+function endEdit(){editId=null;$('nm').disabled=false;$('add').textContent='Add Animon';$('cancelEdit').style.display='none';$('editNote').textContent='';$('err1').textContent='';clearStats()}
+$('goal').value=st.mode;
+$('goal').onchange=function(){st.mode=this.value;save();render()};
+$('add').onclick=function(){
+  var v=S.map(function(_,i){return parseInt($('s'+i).value,10)});
+  if(!valid(v)){$('err1').textContent='Please fill all six stats with whole numbers from 0 to 32.';return}
+  if(editId){var x=get(editId);if(x)x.s=v;endEdit();$('nm').value='';save();render();return}
+  var name=$('nm').value.trim();
+  if(!name){$('err1').textContent='Please enter a name.';return}
+  $('err1').textContent='';
+  name=canon(name);
+  st.r.push({id:st.nid++,n:name,num:nextNum(name),s:v});
+  sortR();save();render();clearStats();$('s0').focus();
+};
+$('cancelEdit').onclick=function(){endEdit();$('nm').value=''};
+$('addBulk').onclick=function(){
+  var bad=[],ok=0;
+  $('bulk').value.split(/\n/).forEach(function(l,idx){
+    if(!l.trim())return;
+    var m=l.match(/^(.*?)\s*[:,\-]?\s*((?:\d+[\s,\/]+){5}\d+)\s*$/);
+    if(!m){bad.push(idx+1);return}
+    var name=m[1].replace(/[:,\-\s]+$/,'').replace(/\s+\d+$/,'').trim();
+    var nums=m[2].split(/[\s,\/]+/).map(Number);
+    if(!name||!valid(nums)){bad.push(idx+1);return}
+    name=canon(name);st.r.push({id:st.nid++,n:name,num:nextNum(name),s:nums});ok++;
+  });
+  $('err2').textContent=bad.length?('Could not read line(s): '+bad.join(', ')):'';
+  if(ok){$('bulk').value='';sortR();save();render()}
+};
+var cc=false;
+$('clear').onclick=function(){var b=this;if(st.r.length&&!cc){cc=true;b.textContent='Click again to confirm';setTimeout(function(){cc=false;b.textContent='Clear all'},3000);return}cc=false;b.textContent='Clear all';st.r=[];st.p=st.p.map(function(){return[null,null]});endEdit();$('nm').value='';save();render()};
+$('sel').onchange=function(){st.sel=+this.value;render()};
+$('runAuto').onclick=function(){autoPair()};
+$('undo').onclick=function(){if(prevPens){st.p=prevPens;prevPens=null;$('autoMsg').textContent='Undone.';save();render()}};
+document.addEventListener('change',function(e){
+  var t=e.target;
+  if(t.dataset&&t.dataset.pen!==undefined){
+    var pen=st.p[+t.dataset.pen],s=+t.dataset.slot;pen[s]=t.value?+t.value:null;
+    var a=get(pen[0]),b=get(pen[1]);if(a&&b&&a.n!==b.n)pen[1-s]=null;
+    save();render();
+  }
+});
+document.addEventListener('click',function(e){
+  var t=e.target;if(!t.dataset||!t.dataset.act)return;var a=t.dataset.act,i=+t.dataset.i;
+  if(a==='rm'){var id=st.r[i].id;if(editId===id){endEdit();$('nm').value=''}st.r.splice(i,1);st.p.forEach(function(p){for(var k=0;k<2;k++)if(p[k]===id)p[k]=null});save();render()}
+  if(a==='edit'){var x=st.r[i];editId=x.id;$('nm').value=x.n;$('nm').disabled=true;x.s.forEach(function(v,k){$('s'+k).value=v});$('add').textContent='Save changes';$('cancelEdit').style.display='';$('editNote').textContent='Editing '+lab(x)+'. Change the stats and save.';$('err1').textContent='';$('addCard').scrollIntoView({behavior:'smooth'})}
+  if(a==='clearpen'){st.p[i]=[null,null];save();render()}
+  if(a==='apply'){var pen=+t.dataset.pen,slot=+t.dataset.slot,x2=+t.dataset.x;st.p.forEach(function(p){for(var k=0;k<2;k++)if(p[k]===x2)p[k]=null});st.p[pen][slot]=x2;save();render()}
+});
+function byTotal(l){return l.slice().sort(function(a,b){return tot(b)-tot(a)})}
+function bestSet(list,k){
+  var n=list.length,w=[],i,j,res=[];
+  for(i=0;i<n;i++){w[i]=[];for(j=0;j<n;j++)w[i][j]=i<j?pair(list[i],list[j]).pct:0}
+  if(n<=14){
+    var memo={};
+    var f=function(i,mask){
+      if(i>=n)return{v:0,l:[]};
+      var cnt=0,m=mask;while(m){cnt+=m&1;m>>=1}
+      if(cnt/2>=k)return{v:0,l:[]};
+      if(mask&(1<<i))return f(i+1,mask);
+      var key=mask*16+i;if(memo[key])return memo[key];
+      var b=f(i+1,mask);
+      for(var j=i+1;j<n;j++){if(mask&(1<<j))continue;
+        var r=f(i+1,mask|(1<<i)|(1<<j)),v=w[i][j]+r.v;
+        if(v>b.v)b={v:v,l:[[i,j]].concat(r.l)}}
+      memo[key]=b;return b};
+    res=f(0,0).l;
+  }else{
+    var all=[];for(i=0;i<n;i++)for(j=i+1;j<n;j++)all.push([i,j,w[i][j]]);
+    all.sort(function(x,y){return y[2]-x[2]});var u={};
+    all.forEach(function(p){if(res.length<k&&!u[p[0]]&&!u[p[1]]){u[p[0]]=u[p[1]]=1;res.push([p[0],p[1]])}});
+  }
+  var out=res.map(function(p){return[list[p[0]],list[p[1]]]});
+  out.sort(function(x,y){return pair(y[0],y[1]).pct-pair(x[0],x[1]).pct});
+  return out;
+}
+function progPairs(list,k){var l=byTotal(list),out=[];for(var i=0;i+1<l.length&&out.length<k;i+=2)out.push([l[i],l[i+1]]);return out}
+function pairsFor(list,k){
+  if(list.length<2||k<1)return[];
+  if(st.mode==='pct')return bestSet(list,k);
+  if(st.mode==='prog')return progPairs(list,k);
+  var left=byTotal(list),out=[];
+  byTotal(list).filter(hunter).forEach(function(h){
+    if(out.length>=k)return;
+    var hi=left.indexOf(h);if(hi<0)return;left.splice(hi,1);
+    if(!left.length)return;
+    var p=left.shift();out.push([h,p]);
+  });
+  if(out.length<k)out=out.concat(progPairs(left,k-out.length));
+  return out;
+}
+function autoPair(){
+  if(st.r.length<2){$('autoMsg').textContent='Add at least two Animon of the same name first.';return}
+  var before=JSON.stringify(st.p),groups={},empties=[],newP=st.p.map(function(){return[null,null]}),usedIds={},notes=[];
+  st.p.forEach(function(p,i){var x=get(p[0])||get(p[1]);if(x){(groups[x.n]=groups[x.n]||[]).push(i)}else empties.push(i)});
+  Object.keys(groups).forEach(function(sp){
+    var pens=groups[sp],prs=pairsFor(st.r.filter(function(x){return x.n===sp}),pens.length);
+    prs.forEach(function(pr,j){newP[pens[j]]=[pr[0].id,pr[1].id];usedIds[pr[0].id]=usedIds[pr[1].id]=1});
+    pens.slice(prs.length).forEach(function(pi){var o=st.p[pi];if(o.every(function(id){return !id||!usedIds[id]})){newP[pi]=o.slice();o.forEach(function(id){if(id)usedIds[id]=1})}});
+    notes.push(sp+' in Pen'+(pens.length>1?'s ':' ')+pens.map(function(i){return i+1}).join(', '));
+  });
+  if(empties.length){
+    var bySp={},cands=[],filled=[];
+    st.r.filter(function(x){return !usedIds[x.id]}).forEach(function(x){(bySp[x.n]=bySp[x.n]||[]).push(x)});
+    Object.keys(bySp).forEach(function(sp){var l=byTotal(bySp[sp]);for(var i=0;i+1<l.length;i+=2)cands.push([l[i],l[i+1]])});
+    cands.sort(function(a,b){return tot(b[0])+tot(b[1])-tot(a[0])-tot(a[1])});
+    empties.forEach(function(pi,j){if(cands[j]){newP[pi]=[cands[j][0].id,cands[j][1].id];filled.push(pi+1)}});
+    if(filled.length)notes.push('filled empty Pen'+(filled.length>1?'s ':' ')+filled.join(', ')+' with your highest-total pairs');
+  }
+  if(JSON.stringify(newP)===before){$('autoMsg').textContent='Your pens already match this mode.';autoRan=true;render();return}
+  prevPens=JSON.parse(before);st.p=newP;autoRan=true;save();render();
+  $('autoMsg').textContent='Optimized '+notes.join('; ')+'.';
+}
+function render(){
+  $('count').textContent='('+st.r.length+')';
+  $('goalDesc').textContent=DESC[st.mode];$('goal').value=st.mode;
+  $('undo').style.display=prevPens?'':'none';
+  var u=used(),sp={};st.r.forEach(function(x){sp[x.n]=1});
+  $('species').innerHTML=Object.keys(sp).map(function(n){return'<option value="'+esc(n)+'"></option>'}).join('');
+  $('roster').innerHTML='<tr><th>Name</th><th>No.</th>'+S.map(function(s){return'<th>'+s+'</th>'}).join('')+'<th>Total</th><th>Pen</th><th></th></tr>'+
+    st.r.map(function(x,i){return'<tr><td>'+esc(x.n)+'</td><td>'+x.num+'</td>'+x.s.map(function(n){return'<td>'+n+'</td>'}).join('')+'<td>'+tot(x)+'</td><td>'+(u[x.id]!==undefined?'<span class="pill">Pen '+(u[x.id]+1)+'</span>':'')+'</td><td><button class="ghost" data-act="edit" data-i="'+i+'">Edit</button> <button class="ghost" data-act="rm" data-i="'+i+'">Remove</button></td></tr>'}).join('');
+  $('pens').innerHTML=st.p.map(function(p,pi){
+    var sel=[0,1].map(function(s){
+      var other=get(p[1-s]);
+      return'<div style="margin-top:6px"><label>Parent '+(s?'B':'A')+'</label><select data-pen="'+pi+'" data-slot="'+s+'"><option value="">— empty —</option>'+
+      st.r.filter(function(x){return(x.id===p[s]||u[x.id]===undefined)&&(!other||x.n===other.n)}).map(function(x){return'<option value="'+x.id+'"'+(x.id===p[s]?' selected':'')+'>'+esc(lab(x))+'</option>'}).join('')+'</select></div>'}).join('');
+    var a=get(p[0]),b=get(p[1]),res='<div class="muted" style="margin-top:8px">Pick two parents to see the estimate.</div>',nm=a||b;
+    if(a&&b){var q=pair(a,b);res='<div style="margin-top:8px"><span class="big">~'+q.pct+'%</span> <span class="muted">Green Egg, upper sum '+q.up+'</span></div>'}
+    return'<div class="pen"><div style="display:flex;justify-content:space-between;align-items:center"><span><b>Pen '+(pi+1)+'</b>'+(nm?' <span class="muted">'+esc(nm.n)+'</span>':'')+'</span>'+((a||b)?'<button class="ghost" data-act="clearpen" data-i="'+pi+'">Clear</button>':'')+'</div>'+sel+res+'</div>'}).join('');
+  $('sel').innerHTML=st.r.length?st.r.map(function(x){return'<option value="'+x.id+'"'+(x.id===st.sel?' selected':'')+'>'+esc(lab(x))+'</option>'}).join(''):'<option>No Animon yet</option>';
+  if(st.r.length&&!get(st.sel))st.sel=st.r[0].id;
+  $('sel').value=st.sel;
+  renderSummary();renderFinder();
+}
+function renderSummary(){
+  var rows=[];st.p.forEach(function(p,i){var a=get(p[0]),b=get(p[1]);if(a&&b){var q=pair(a,b);rows.push('<tr><td>'+(i+1)+'</td><td>'+esc(lab(a))+' + '+esc(lab(b))+'</td><td class="pct">~'+q.pct+'%</td><td>'+q.tot+'</td></tr>')}});
+  $('summary').innerHTML=(autoRan&&rows.length)?'<tr><th>Pen</th><th>Pair</th><th>Green Egg %</th><th>Combined total</th></tr>'+rows.join(''):'';
+}
+function renderFinder(){
+  var x=get(st.sel),rows=[];
+  if(!x){$('finder').innerHTML='<tr><td class="muted">Add an Animon to use this.</td></tr>';return}
+  st.p.forEach(function(p,pi){
+    if(p[0]===x.id||p[1]===x.id)return;
+    for(var s=0;s<2;s++){
+      var other=get(p[1-s]);if(!other||other.n!==x.n)continue;
+      var cur=get(p[s]),np=pair(x,other),cp=cur?pair(cur,other):null;
+      rows.push({pi:pi,s:s,cur:cur,other:other,np:np,cp:cp,gain:cur?sc(x,other)-sc(cur,other):sc(x,other)});
+    }
+  });
+  if(!rows.length){$('finder').innerHTML='<tr><td class="muted">No pen has a '+esc(x.n)+' parent to pair with yet. Put one in a pen first.</td></tr>';return}
+  rows.sort(function(a,b){return b.gain-a.gain});
+  var mv=used()[x.id],pm=st.mode==='pct';
+  $('finder').innerHTML='<tr><th></th><th>Pen</th><th>Replace</th><th>Keeps</th><th>New %</th><th>New total</th><th>Change</th><th></th></tr>'+rows.map(function(r,i){
+    var ch=r.cp?(pm?r.np.pct-r.cp.pct:r.np.tot-r.cp.tot):null;
+    return'<tr><td>'+(i===0&&r.gain>0?'<span class="pill">Best</span>':'')+'</td><td>'+(r.pi+1)+'</td><td>'+(r.cur?esc(lab(r.cur)):'(empty)')+'</td><td>'+esc(r.other.n+' '+r.other.num)+'</td><td class="pct">~'+r.np.pct+'%</td><td>'+r.np.tot+'</td><td>'+(ch===null?'new':(ch>0?'+':'')+ch+(pm?'%':' total'))+'</td><td><button class="ghost" data-act="apply" data-pen="'+r.pi+'" data-slot="'+r.s+'" data-x="'+x.id+'">Apply</button></td></tr>'}).join('')+
+    (mv!==undefined?'<tr><td colspan="8" class="muted">This Animon is already in Pen '+(mv+1)+', so applying moves it and leaves that slot empty.</td></tr>':'');
+}
+render();
+</script>
+</body>
+</html>
