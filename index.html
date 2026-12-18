@@ -101,7 +101,7 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 <div style="max-width:320px"><label for="sel">Animon</label><select id="sel"></select></div>
 <div class="scroll" style="margin-top:10px"><table id="finder"></table></div>
 
-<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each of the six slots, rounded down and kept between 1% and 66%. Cost per stat: 0 to 15: 0, 16 to 23: 3, 24 to 29: 7, 30: 13, 31: 14, 32: about 20. The 32 value is an estimate.</p>
+<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each of the six slots, rounded down and kept between 1% and 66%. Cost per stat: 0 to 15: 0, 16 to 23: 3, 24 to 29: 7, 30: 12.5, 31: 14.5, 32: about 20. The 32 value is an estimate.</p>
 </div>
 </main>
 <script>
@@ -127,8 +127,8 @@ function getStatCost(stat) {
   if (stat <= 15) return 0;
   if (stat <= 23) return 3;
   if (stat <= 29) return 7;
-  if (stat === 30) return 13;
-  if (stat === 31) return 14;
+  if (stat === 30) return 12.5;
+  if (stat === 31) return 14.5;
   return 20;
 }
 function calculateGreenEggPct(parentA, parentB) {
