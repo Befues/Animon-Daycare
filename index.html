@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Animon Daycare Planner</title>
-<meta name="claude:search" content="A daycare breeding planner for Animon. Add creatures by name with six stats, keep a roster, fill five pens with same-species parents, and auto-pair them by max progress, S/SSS hunting or highest Green Egg chance. Similar to a Pokémon breeding planner.">
+<meta name="claude:search" content="A daycare breeding planner for Animon. Add creatures by name with six stats, keep a roster, fill five pens with same-species parents, and auto-pair them by max progress or S/SSS hunting. Similar to a Pokémon breeding planner.">
 <style>
 :root{--bg:#141a14;--card:#1c251c;--text:#e9eee1;--muted:#a3b09a;--line:#334033;--accent:#a9c77d;--accent2:#2a3822;--btn:#8fae66;--btntext:#16200f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
 *{box-sizing:border-box}
@@ -47,6 +47,11 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 .pill{display:inline-block;background:var(--accent2);color:var(--accent);border-radius:99px;padding:1px 9px;font-size:.8rem}
 .muted{color:var(--muted);font-size:.85rem}.err{color:#e59a7f;font-size:.85rem;margin-top:6px}
 .big{font-size:1.3rem;font-weight:700;color:var(--accent)}
+.overlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,14,10,.8)}
+.overlay[hidden]{display:none}
+.modal{max-width:440px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.modal h2{margin:0 0 8px}.modal p{margin:0 0 16px;color:var(--muted)}
+.modal button{width:100%}
 </style>
 </head>
 <body>
@@ -88,7 +93,6 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 <select id="goal">
 <option value="prog">Max Progress (Highest Avg)</option>
 <option value="sss">S / SSS Specialist Hunt</option>
-<option value="pct">Highest Green Egg %</option>
 </select></div>
 <p class="muted" id="goalDesc"></p>
 <div class="row"><button id="runAuto">Auto-Pair</button><button class="ghost" id="undo" style="display:none">Undo</button></div>
@@ -101,10 +105,16 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 <div style="max-width:320px"><label for="sel">Animon</label><select id="sel"></select></div>
 <div class="scroll" style="margin-top:10px"><table id="finder"></table></div>
 
-<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each of the six slots, rounded up and kept between 1% and 66%. Cost per stat: 0 to 15: 0, 16 to 23: 3, 24 to 29: 7, 30: 12.5, 31: 14.5, 32: about 20. The 32 value is an estimate.</p>
-<p class="muted">Exact source code math is not public, and I am not completely certain about this or 32 SSS values yet. This is based on my testing and may change as more top-end pairs are tested. so result of % maybe in accurate.</p>
 </div>
 </main>
+<div class="overlay" id="notice" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+<div class="modal">
+<h2 id="noticeTitle">Before you start</h2>
+<p>The exact source code math for Compatibility is not public, and I am not completely certain about the formula the game uses yet. This is based on my testing and may change as more tests are done or if I get the formula from the developer, so the resulting percentage may be inaccurate.</p>
+<p>Auto Pairing, however, is working fine and exactly as intended.</p>
+<button id="noticeOk">Continue</button>
+</div>
+</div>
 <script>
 var S=['HP','ATK','DEF','Sp.ATK','Sp.DEF','SPD'],K='animon-planner-v2';
 var st={r:[],p:[],nid:1,mode:'prog',sel:null,robux:false},prevPens=null,autoRan=false,editId=null;
@@ -114,7 +124,7 @@ function save(){try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}}
 function nextNum(n){var u={};st.r.forEach(function(x){if(x.n===n)u[x.num]=1});var k=1;while(u[k])k++;return k}
 st.r.forEach(function(x){if(x.num===undefined){var m=String(x.n).match(/^(.*?)\s*(\d+)$/);if(m&&m[1]){x.n=m[1];x.num=+m[2]}else{x.num=nextNum(x.n)}}});
 while(st.p.length<5)st.p.push([null,null]);st.p=st.p.slice(0,5);
-if(['prog','sss','pct'].indexOf(st.mode)<0)st.mode='prog';
+if(['prog','sss'].indexOf(st.mode)<0)st.mode='prog';
 function sortR(){st.r.sort(function(a,b){var x=a.n.toLowerCase(),y=b.n.toLowerCase();return x<y?-1:x>y?1:a.num-b.num})}
 sortR();
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -142,11 +152,11 @@ function calculateGreenEggPct(parentA, parentB) {
 // pair() wraps the lookup so the rest of the app keeps working. "up" is shown for info only.
 function pair(a,b){var up=0;for(var i=0;i<6;i++)up+=Math.max(a.s[i],b.s[i]);
   return{up:up,tot:tot(a)+tot(b),pct:calculateGreenEggPct(a.s,b.s)}}
-function sc(a,b){var p=pair(a,b);return st.mode==='pct'?p.pct:st.mode==='sss'?((hunter(a)||hunter(b)?1000:0)+p.tot):p.tot}
+function sc(a,b){var p=pair(a,b);return st.mode==='sss'?((hunter(a)||hunter(b)?1000:0)+p.tot):p.tot}
 function nPens(){return st.robux?5:3}
 function isActive(i){return i<nPens()}
 function used(){var u={};st.p.forEach(function(p,i){if(!isActive(i))return;p.forEach(function(id){if(id)u[id]=i})});return u}
-var DESC={prog:'Sorts your Animon of each name by total stats and pairs #1 + #2, #3 + #4 and so on. Best for endgame grinding.',sss:'Puts any Animon with a 31 or 32 stat first and pairs it with your highest-total partner. Best for pushing 31 to 32.',pct:'Picks the pairs with the highest Green Egg %, which means the lowest grade costs on the higher stats. Best for early to mid game.'};
+var DESC={prog:'Sorts your Animon of each name by total stats and pairs #1 + #2, #3 + #4 and so on. Best for endgame grinding.',sss:'Puts any Animon with a 31 or 32 stat first and pairs it with your highest-total partner. Best for pushing 31 to 32.'};
 // One text box for all six stats. Spaces, slashes, commas, pipes and dashes all count as separators.
 function parseStats(t){
   var parts=t.trim().split(/[\s/,|-]+/).filter(function(x){return x!==''});
@@ -215,36 +225,9 @@ document.addEventListener('click',function(e){
   if(a==='apply'){var pen=+t.dataset.pen,slot=+t.dataset.slot,x2=+t.dataset.x;if(!isActive(pen))return;st.p.forEach(function(p){for(var k=0;k<2;k++)if(p[k]===x2)p[k]=null});st.p[pen][slot]=x2;save();render()}
 });
 function byTotal(l){return l.slice().sort(function(a,b){return tot(b)-tot(a)})}
-function bestSet(list,k){
-  var n=list.length,w=[],i,j,res=[];
-  for(i=0;i<n;i++){w[i]=[];for(j=0;j<n;j++)w[i][j]=i<j?pair(list[i],list[j]).pct:0}
-  if(n<=14){
-    var memo={};
-    var f=function(i,mask){
-      if(i>=n)return{v:0,l:[]};
-      var cnt=0,m=mask;while(m){cnt+=m&1;m>>=1}
-      if(cnt/2>=k)return{v:0,l:[]};
-      if(mask&(1<<i))return f(i+1,mask);
-      var key=mask*16+i;if(memo[key])return memo[key];
-      var b=f(i+1,mask);
-      for(var j=i+1;j<n;j++){if(mask&(1<<j))continue;
-        var r=f(i+1,mask|(1<<i)|(1<<j)),v=w[i][j]+r.v;
-        if(v>b.v)b={v:v,l:[[i,j]].concat(r.l)}}
-      memo[key]=b;return b};
-    res=f(0,0).l;
-  }else{
-    var all=[];for(i=0;i<n;i++)for(j=i+1;j<n;j++)all.push([i,j,w[i][j]]);
-    all.sort(function(x,y){return y[2]-x[2]});var u={};
-    all.forEach(function(p){if(res.length<k&&!u[p[0]]&&!u[p[1]]){u[p[0]]=u[p[1]]=1;res.push([p[0],p[1]])}});
-  }
-  var out=res.map(function(p){return[list[p[0]],list[p[1]]]});
-  out.sort(function(x,y){return pair(y[0],y[1]).pct-pair(x[0],x[1]).pct});
-  return out;
-}
 function progPairs(list,k){var l=byTotal(list),out=[];for(var i=0;i+1<l.length&&out.length<k;i+=2)out.push([l[i],l[i+1]]);return out}
 function pairsFor(list,k){
   if(list.length<2||k<1)return[];
-  if(st.mode==='pct')return bestSet(list,k);
   if(st.mode==='prog')return progPairs(list,k);
   var left=byTotal(list),out=[];
   byTotal(list).filter(hunter).forEach(function(h){
@@ -320,10 +303,10 @@ function renderFinder(){
   });
   if(!rows.length){$('finder').innerHTML='<tr><td class="muted">No pen has a '+esc(x.n)+' parent to pair with yet. Put one in a pen first.</td></tr>';return}
   rows.sort(function(a,b){return b.gain-a.gain});
-  var mv=used()[x.id],pm=st.mode==='pct';
+  var mv=used()[x.id];
   $('finder').innerHTML='<tr><th></th><th>Pen</th><th>Replace</th><th>Keeps</th><th>New %</th><th>New total</th><th>Change</th><th></th></tr>'+rows.map(function(r,i){
-    var ch=r.cp?(pm?r.np.pct-r.cp.pct:r.np.tot-r.cp.tot):null;
-    return'<tr><td>'+(i===0&&r.gain>0?'<span class="pill">Best</span>':'')+'</td><td>'+(r.pi+1)+'</td><td>'+(r.cur?esc(lab(r.cur)):'(empty)')+'</td><td>'+esc(r.other.n+' '+r.other.num)+'</td><td class="pct">~'+r.np.pct+'%</td><td>'+r.np.tot+'</td><td>'+(ch===null?'new':(ch>0?'+':'')+ch+(pm?'%':' total'))+'</td><td><button class="ghost" data-act="apply" data-pen="'+r.pi+'" data-slot="'+r.s+'" data-x="'+x.id+'">Apply</button></td></tr>'}).join('')+
+    var ch=r.cp?r.np.tot-r.cp.tot:null;
+    return'<tr><td>'+(i===0&&r.gain>0?'<span class="pill">Best</span>':'')+'</td><td>'+(r.pi+1)+'</td><td>'+(r.cur?esc(lab(r.cur)):'(empty)')+'</td><td>'+esc(r.other.n+' '+r.other.num)+'</td><td class="pct">~'+r.np.pct+'%</td><td>'+r.np.tot+'</td><td>'+(ch===null?'new':(ch>0?'+':'')+ch+' total')+'</td><td><button class="ghost" data-act="apply" data-pen="'+r.pi+'" data-slot="'+r.s+'" data-x="'+x.id+'">Apply</button></td></tr>'}).join('')+
     (mv!==undefined?'<tr><td colspan="8" class="muted">This Animon is already in Pen '+(mv+1)+', so applying moves it and leaves that slot empty.</td></tr>':'');
 }
 // Robux Pens switch. Pens 4 and 5 keep their contents while locked, but any Animon
@@ -374,6 +357,8 @@ $('stats').addEventListener('input',function(){$('cmpOut').innerHTML=''});
 $('nm').addEventListener('input',function(){$('cmpOut').innerHTML=''});
 $('stats').addEventListener('keydown',function(e){if(e.key==='Enter')$('add').click()});
 
+$('noticeOk').onclick=function(){$('notice').hidden=true};
+$('noticeOk').focus();
 render();
 </script>
 </body>
