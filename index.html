@@ -101,7 +101,8 @@ th{color:var(--muted);font-weight:600;font-size:.8rem}
 <div style="max-width:320px"><label for="sel">Animon</label><select id="sel"></select></div>
 <div class="scroll" style="margin-top:10px"><table id="finder"></table></div>
 
-<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each of the six slots, rounded down and kept between 1% and 66%. Cost per stat: 0 to 15: 0, 16 to 23: 3, 24 to 29: 7, 30: 12.5, 31: 14.5, 32: about 20. The 32 value is an estimate.</p>
+<p class="muted" style="margin-top:16px">Green Egg estimate: 66 minus a cost for the higher parent stat in each of the six slots, rounded up and kept between 1% and 66%. Cost per stat: 0 to 15: 0, 16 to 23: 3, 24 to 29: 7, 30: 12.5, 31: 14.5, 32: about 20. The 32 value is an estimate.</p>
+<p class="muted">Exact source code math is not public, and I am not completely certain about this or 32 SSS values yet. This is based on my testing and may change as more top-end pairs are tested. so result of % maybe in accurate.</p>
 </div>
 </main>
 <script>
@@ -136,7 +137,7 @@ function calculateGreenEggPct(parentA, parentB) {
   for (let i = 0; i < 6; i++) {
     totalCost += getStatCost(Math.max(parentA[i], parentB[i]));
   }
-  return Math.max(1, Math.min(66, Math.floor(66 - totalCost)));
+  return Math.max(1, Math.min(66, Math.ceil(66 - totalCost)));
 }
 // pair() wraps the lookup so the rest of the app keeps working. "up" is shown for info only.
 function pair(a,b){var up=0;for(var i=0;i<6;i++)up+=Math.max(a.s[i],b.s[i]);
